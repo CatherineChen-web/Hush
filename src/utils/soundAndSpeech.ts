@@ -1,7 +1,13 @@
 let audioCtx: AudioContext | null = null;
+let muted = false;
+
+export function setMuted(value: boolean) {
+  muted = value;
+  if (muted) stopSpeaking();
+}
 
 function getAudioContext(): AudioContext | null {
-  if (typeof window === 'undefined') return null;
+  if (typeof window === 'undefined' || muted) return null;
   if (!audioCtx) {
     const Ctx =
       window.AudioContext ||
@@ -152,7 +158,7 @@ if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
 export function speakCute(text: string, onStateChange?: (speaking: boolean) => void) {
   playCuteBuddyChirp();
 
-  if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
+  if (muted || typeof window === 'undefined' || !('speechSynthesis' in window)) {
     onStateChange?.(false);
     return;
   }
