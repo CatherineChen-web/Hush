@@ -1,0 +1,13 @@
+node_modules
+dist
+.env
+.env.local
+.DS_Store
+*.tsbuildinfo
+src.zip
+
+# Private planning notes (kept locally, not published)
+PRODUCT.md
+NATIONAL_EVIDENCE.md
+HACKATHON_FRONTEND_VIDEO_WORKFLOW.md
+VIDEO_AND_TIMELINE.md
