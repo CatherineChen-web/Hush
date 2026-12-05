@@ -1,0 +1,109 @@
+import { useSyncExternalStore } from 'react';
+import type { FindId, ObjectId } from './data';
+
+export type SceneId =
+  | 'hello'
+  | 'camera'
+  | 'teacher'
+  | 'guardian'
+  | 'one'
+  | 'snap'
+  | 'finds'
+  | 'careful'
+  | 'adventure'
+  | 'close';
+
+/** What Peppa's round screen is showing right now. */
+export type ScreenMode = 'eyes' | 'nice' | 'thinking' | 'name' | 'lesson' | 'careful' | 'sos';
+
+export interface StageState {
+  scene: SceneId;
+  selected: ObjectId;
+  screen: ScreenMode;
+  screenFind: FindId | null;
+  /** performance.now() of the last snap, used for the squash and the lock-on ring */
+  snapAt: number;
+  phone: 'idle' | 'danger' | 'sos';
+  phoneAt: number;
+  pointer: { x: number; y: number };
+  reducedMotion: boolean;
+}
+
+const FOUND_KEY = 'peppa-finds-v1';
+
+function readFound(): FindId[] {
+  try {
+    const raw = localStorage.getItem(FOUND_KEY);
+    const parsed = raw ? (JSON.parse(raw) as FindId[]) : [];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+let state: StageState = {
+  scene: 'hello',
+  selected: 'bottle',
+  screen: 'eyes',
+  screenFind: null,
+  snapAt: -1e9,
+  phone: 'idle',
+  phoneAt: -1e9,
+  pointer: { x: 0, y: 0 },
+  reducedMotion:
+    typeof window !== 'undefined' &&
+    window.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true,
+};
+
+let found: FindId[] = typeof window !== 'undefined' ? readFound() : [];
+
+const listeners = new Set<() => void>();
+const emit = () => listeners.forEach((l) => l());
+
+export const stage = {
+  get: () => state,
+  set(patch: Partial<StageState>) {
+    state = { ...state, ...patch };
+    emit();
+  },
+  /** Pointer moves every frame; keep it out of React renders. */
+  setPointer(x: number, y: number) {
+    state.pointer.x = x;
+    state.pointer.y = y;
+  },
+  subscribe(l: () => void) {
+    listeners.add(l);
+    return () => listeners.delete(l);
+  },
+};
+
+export const finds = {
+  get: () => found,
+  add(id: FindId) {
+    if (found.includes(id)) return;
+    found = [...found, id];
+    try {
+      localStorage.setItem(FOUND_KEY, JSON.stringify(found));
+    } catch {
+      /* storage unavailable: finds last for this visit only */
+    }
+    emit();
+  },
+  clear() {
+    found = [];
+    try {
+      localStorage.removeItem(FOUND_KEY);
+    } catch {
+      /* ignore */
+    }
+    emit();
+  },
+};
+
+export function useStage<T>(pick: (s: StageState) => T): T {
+  return useSyncExternalStore(stage.subscribe, () => pick(state), () => pick(state));
+}
+
+export function useFound(): FindId[] {
+  return useSyncExternalStore(stage.subscribe, finds.get, finds.get);
+}

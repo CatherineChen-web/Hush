@@ -187,7 +187,67 @@ export function speakCute(text: string, onStateChange?: (speaking: boolean) => v
 }
 
 export function stopSpeaking() {
+  speechToken++;
   if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
     window.speechSynthesis.cancel();
   }
+}
+
+export interface SpokenLine {
+  text: string;
+  /** BCP-47 language, e.g. en, ms, zh */
+  lang: 'en' | 'ms' | 'zh';
+}
+
+function voiceFor(lang: SpokenLine['lang']): SpeechSynthesisVoice | null {
+  if (typeof window === 'undefined' || !('speechSynthesis' in window)) return null;
+  const voices = window.speechSynthesis.getVoices();
+  if (lang === 'en') return pickCuteVoice().voice;
+  const prefixes = lang === 'ms' ? ['ms', 'id'] : ['zh-cn', 'zh'];
+  for (const p of prefixes) {
+    const v = voices.find((voice) => voice.lang.toLowerCase().replace('_', '-').startsWith(p));
+    if (v) return v;
+  }
+  return null;
+}
+
+let speechToken = 0;
+
+/**
+ * Speaks lines one after another, each in its own language. A line whose
+ * language has no installed voice is skipped rather than mispronounced.
+ */
+export function speakLines(lines: SpokenLine[], onDone?: () => void) {
+  const token = ++speechToken;
+  if (muted || typeof window === 'undefined' || !('speechSynthesis' in window)) {
+    onDone?.();
+    return;
+  }
+  window.speechSynthesis.cancel();
+  const playable = lines
+    .map((line) => ({ line, voice: voiceFor(line.lang) }))
+    .filter((x) => x.line.lang === 'en' || x.voice);
+  let i = 0;
+  const next = () => {
+    if (token !== speechToken) return;
+    if (i >= playable.length) {
+      onDone?.();
+      return;
+    }
+    const { line, voice } = playable[i++];
+    const u = new SpeechSynthesisUtterance(line.text);
+    if (voice) {
+      u.voice = voice;
+      u.lang = voice.lang;
+    } else {
+      u.lang = 'en-US';
+    }
+    const kid = voice ? /ana\b|maisie/i.test(voice.name) : false;
+    u.pitch = line.lang === 'en' ? (kid ? 1.08 : 1.3) : 1.15;
+    u.rate = line.lang === 'en' ? 0.98 : 0.85;
+    u.onend = next;
+    u.onerror = next;
+    window.speechSynthesis.speak(u);
+  };
+  setTimeout(next, 120);
 }
