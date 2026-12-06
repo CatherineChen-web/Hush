@@ -5,17 +5,27 @@ A grown-up holds a squishy toy camera, points it at the world, and hears it teac
 Every screen serves that sentence.
 
 ## Story (keynote order, one idea per screen)
-1. **Hello**: "Kids ask 'what's that?' all day long. Now something answers."
-2. **Three things → one**: a camera that knows what it sees, a teacher that speaks three languages, a guardian that calls home. "Not three things. One friend."
-3. **Snap** (`#snap`): pick a toy, press the orange button, and the screen goes Nice photo! → thinking → name → EN / BM / 中文 lesson.
-4. **My finds** (`#finds`, `#finds/<id>`): every snap lands on the shelf. Each find has its own address and Back returns to the card.
-5. **Careful** (`#careful`): the knife isn't kept and the parent's phone on the nightstand gets the alert. Holding orange for 3 s sends an SOS.
-6. **One more thing** (`#adventure`): Today's Adventure, built from the visitor's actual finds.
-7. **Close**: real specs only.
+Dream, then proof, then the reveal. The plush tells the story; the real prototype proves it.
+1. **Hello**: "Kids ask 'what's that?' all day long. Now something answers." The plush Peppa, labelled as the version we're making.
+2. **The problem** (`#problem`): "Every screen in your kid's life wants to be looked at." The plush turns round to show its lens.
+3. **Three things, one friend**: camera, teacher, guardian.
+4. **Snap** (`#snap`), on the real prototype: viewfinder, flash, thinking, then the result screen with **Take Again / Keep it**. Keep it saves the find, shows the find card (fact pill and the Malay and Mandarin words), then **Your turn**.
+5. **My finds** (`#finds`, `#finds/<id>`): the device shows the finds grid. Back returns to the card.
+6. **Today's quest** (`#quest`): take 3 pictures, ticked off from the visitor's own finds.
+7. **Careful** (`#careful`): a knife is blocked (not shown or saved) and the parent app asks the grown-up to check in. Ping my child makes the device show "Mum is calling you!" with I'm Safe. Holding orange for 3 s sends an SOS (demo setup).
+8. **This is Peppa today** (`#today`): the prototype on its own; Turn left, Turn right, Show the back.
+9. **Inside** (`#inside`, `#inside/<part>`): the prototype comes apart. Each part turns to face the visitor and a lock-on ring marks it.
+10. **One more thing** (`#dream`): the prototype shrinks into the plush. "Same brain. Now it's huggable." Concept design.
+11. **Close**: real specs only.
+
+## Device screens
+Every screen on the 3D device follows the team's UI mockups (UI MOCKUPS-1.pdf): cream ground `#F6EEDB`, deep green `#405C35` for the main action, butter `#F2CD75` pills, sky `#A8CCE0` for the second choice, flat round illustrations and Nunito type. Drawn in `src/site/screen.ts`. The parent's phone is the "My Little Explorer" app from the same mockups.
 
 ## Material
-- **Plush, not plastic.** Every 3D object uses fleece sheen, a woven bump texture, running-stitch seams and chubby proportions. It all lives in `src/site/Stage.tsx` and is built in code. There are no downloaded models.
-- **Peppa is the ESP-Mosaico in a stuffed suit.** The 480×480 screen is the face (eyes when idle, viewfinder in the toybox). The orange button sits on top, Back on the left, power on the right and the camera lens on the back.
+- **Two models, both built in Blender from code** (`/blender`, outputs in `public/models`).
+  - `plush.py`: Peppa is sewn from flat panels and inflated with a cloth simulation, so panels puff and seams pucker. The screen window is pinned flat, as a rigid screen would hold it.
+  - `prototype.py`: the ESP-Mosaico as it is today. The camera module with the orange button sits on the left and the touch screen on the right. Every part is its own `Part_*` group with an `explode` offset.
+- Rebuild: `blender -b -P blender/plush.py -- public/models`, then compress with `gltf-transform meshopt`.
 - Peppa is a yellow bear-eared plush and must never look like a pig.
 
 ## Colour has a job
@@ -27,7 +37,7 @@ Every screen serves that sentence.
 | yellow | `#FFD22B` | Peppa herself, selection |
 | orange | `#FF7A2F` | the one action: Snap (ink text on it) |
 | blue | `#2673E8` | hearing words, language |
-| green | `#2D8A4E` | a correct find |
+| green | `#2D8A4E` | a correct find (site); device screens use the mockup green `#405C35` |
 | red | `#E6392F` | safety only |
 
 ## Type
@@ -45,5 +55,8 @@ Fredoka for headings and button labels. Plus Jakarta Sans for reading text. Noth
 - Shelf → item → Back to the same shelf spot: `gran-turismo-psp-opening-study`.
 
 ## Honesty rules
-- The child name (Aisyah) and the place are labelled as samples on the page.
-- Copy uses only facts from the build: ESP-Mosaico, 2.16″ 480×480 touch screen, about 2–3 s to an answer over a phone hotspot, EN/BM/中文, ages 3–6.
+- The child name (Aisyah), the place and everything on the parent's phone are labelled as sample data.
+- The plush is labelled as a concept. The prototype is what works today.
+- Inside: the parts are the board's real parts; their placement is drawn to explain, not to scale.
+- Copy uses only facts from the build: ESP-Mosaico (ESP32-S31, 16 MB PSRAM, 16 MB flash + 128 MB storage, ES8311 audio with mic and 3 W speaker, Wi-Fi 6), 2.16″ 480×480 touch screen, about 2–3 s to an answer over a phone hotspot, EN/BM/中文, ages 3–6.
+- A blocked picture is never shown or saved, including in the parent alert.

@@ -8,6 +8,8 @@ export interface FindRecord {
   zh: string;
   pinyin: string;
   line: string;
+  /** The short fact on the find card, as in the UI mockups. */
+  fact: string;
 }
 
 export const FINDS: FindRecord[] = [
@@ -18,6 +20,7 @@ export const FINDS: FindRecord[] = [
     zh: '瓶子',
     pinyin: 'píngzi',
     line: 'Bottles keep our water safe for later.',
+    fact: 'It keeps water for later!',
   },
   {
     id: 'hibiscus',
@@ -26,6 +29,7 @@ export const FINDS: FindRecord[] = [
     zh: '大红花',
     pinyin: 'dà hóng huā',
     line: 'It is the national flower of Malaysia!',
+    fact: "Malaysia's national flower!",
   },
   {
     id: 'cat',
@@ -34,6 +38,7 @@ export const FINDS: FindRecord[] = [
     zh: '猫',
     pinyin: 'māo',
     line: 'Cats say meow and love a warm nap.',
+    fact: 'Cats say meow!',
   },
   {
     id: 'ball',
@@ -42,6 +47,7 @@ export const FINDS: FindRecord[] = [
     zh: '球',
     pinyin: 'qiú',
     line: 'Round things roll. Can you kick it?',
+    fact: 'Round things roll!',
   },
 ];
 
@@ -59,7 +65,10 @@ export function findById(id: string | undefined | null): FindRecord | undefined 
 
 /** Sample child and place for the parent-side demo. Clearly labelled as sample on the page. */
 export const SAMPLE_CHILD = 'Aisyah';
-export const SAMPLE_PLACE = 'Taman Tasik Titiwangsa';
+export const SAMPLE_PLACE = 'Neighbourhood park';
+
+/** Today's quest on the device: take 3 pictures. */
+export const QUEST: FindId[] = ['hibiscus', 'cat', 'ball'];
 
 export const C = {
   cream: '#F7F0E1',

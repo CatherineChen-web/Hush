@@ -1,6 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { FINDS, SAMPLE_CHILD, SAMPLE_PLACE, TOYBOX, findById, type FindId, type ObjectId } from './data';
-import { finds, stage, useFound, useStage, type SceneId } from './store';
+import { FINDS, QUEST, SAMPLE_CHILD, TOYBOX, findById, type FindId, type ObjectId } from './data';
+import { PARTS, finds, stage, useFound, useStage, type PartId, type SceneId, type ScreenMode } from './store';
 import { photoUrl } from './screen';
 import {
   playBubbleTap,
@@ -23,7 +23,7 @@ function Btn({
   tone = 'paper',
   size = 'md',
   ...rest
-}: React.ButtonHTMLAttributes<HTMLButtonElement> & { tone?: 'paper' | 'orange' | 'blue' | 'red' | 'yellow'; size?: 'md' | 'lg' }) {
+}: React.ButtonHTMLAttributes<HTMLButtonElement> & { tone?: 'paper' | 'orange' | 'blue' | 'red' | 'yellow' | 'green' | 'sky'; size?: 'md' | 'lg' }) {
   return (
     <button type="button" {...rest} className={`pbtn pbtn-${tone} pbtn-${size} ${rest.className ?? ''}`}>
       <span className="face">{children}</span>
@@ -31,7 +31,7 @@ function Btn({
   );
 }
 
-function LinkBtn({ href, children, tone = 'paper' }: { href: string; children: ReactNode; tone?: 'paper' | 'orange' }) {
+function LinkBtn({ href, children, tone = 'paper' }: { href: string; children: ReactNode; tone?: 'paper' | 'orange' | 'green' }) {
   return (
     <a href={href} className={`pbtn pbtn-${tone} pbtn-md`}>
       <span className="face">{children}</span>
@@ -63,65 +63,89 @@ function useSnapper(setCaption: (c: string) => void, onCareful: () => void) {
 
   useEffect(() => clear, []);
 
-  return useCallback(
+  /* Press the orange button: flash, think, then the result screen with Take Again / Keep it. */
+  const snap = useCallback(
     (what?: ObjectId) => {
       clear();
       stopSpeaking();
       const sel = what ?? stage.get().selected;
       stage.set({ selected: sel, snapAt: performance.now(), screen: 'nice', screenFind: null });
       playShutterSound();
-      setCaption('Nice photo!');
+      setCaption('Click! Nice photo.');
 
       if (sel === 'knife') {
         later(650, () => {
           stage.set({ screen: 'careful', phone: 'danger', phoneAt: performance.now() });
           playProtectiveAlarm();
-          setCaption("Let's ask a grown-up. The picture isn't kept, and a grown-up's phone gets the alert.");
+          setCaption("Let's ask a grown-up. The picture is blocked, so it isn't shown or saved.");
           speakLines([{ text: "Hmm. Let's ask a grown-up.", lang: 'en' }]);
           onCareful();
         });
-        later(5200, () => stage.set({ screen: 'eyes' }));
+        later(5200, () => {
+          if (stage.get().screen === 'careful') stage.set({ screen: 'eyes' });
+        });
         return;
       }
 
       const rec = findById(sel)!;
-      later(700, () => {
+      later(600, () => {
         stage.set({ screen: 'thinking', screenFind: rec.id });
         setCaption('Hmm, let me look…');
       });
       later(1700, () => {
         stage.set({ screen: 'name', screenFind: rec.id });
-        finds.add(rec.id);
         playDiscoveryChime();
-        setCaption(`It's a ${rec.en.toLowerCase()}! ${rec.line}`);
-        let lessonShown = false;
-        const showLesson = () => {
-          if (lessonShown) return;
-          lessonShown = true;
-          stage.set({ screen: 'lesson', screenFind: rec.id });
-          setCaption(`Say it with me: ${rec.en}! In Malay, ${rec.ms}. In Mandarin, ${rec.zh} (${rec.pinyin}).`);
-          speakLines([
-            { text: `Say it with me. ${rec.en}!`, lang: 'en' },
-            { text: 'In Malay,', lang: 'en' },
-            { text: rec.ms, lang: 'ms' },
-            { text: 'In Mandarin,', lang: 'en' },
-            { text: rec.zh, lang: 'zh' },
-          ]);
-        };
-        const spokeAt = performance.now();
-        // Keep the name on screen for at least two seconds, even when sound is off.
-        speakLines([{ text: `It's a ${rec.en.toLowerCase()}! ${rec.line}`, lang: 'en' }], () =>
-          later(Math.max(300, 2000 - (performance.now() - spokeAt)), showLesson),
-        );
-        // Speech can stall when the browser has no voices; move on anyway.
-        later(9000, () => {
-          if (stage.get().screen === 'name' && stage.get().screenFind === rec.id) showLesson();
-        });
+        setCaption(`It's a ${rec.en.toLowerCase()}! Keep it, or take it again?`);
+        speakLines([{ text: `It's a ${rec.en.toLowerCase()}!`, lang: 'en' }]);
       });
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [],
   );
+
+  /* Keep it: the find goes to My finds, Peppa teaches the words, then it's the child's turn. */
+  const keep = useCallback(() => {
+    const st = stage.get();
+    const rec = findById(st.screenFind);
+    if (!rec || st.screen !== 'name') return;
+    clear();
+    stopSpeaking();
+    finds.add(rec.id);
+    playBubbleTap();
+    stage.set({ screen: 'lesson', screenFind: rec.id });
+    setCaption(`Saved to My finds. ${rec.line} In Malay, ${rec.ms}. In Mandarin, ${rec.zh} (${rec.pinyin}).`);
+    let turnShown = false;
+    const showTurn = () => {
+      if (turnShown || stage.get().screenFind !== rec.id || stage.get().screen !== 'lesson') return;
+      turnShown = true;
+      stage.set({ screen: 'turn', screenFind: rec.id });
+      setCaption(`Your turn! Say \u201c${rec.en.toLowerCase()}\u201d. On the device, Peppa listens and asks again until your child gets it.`);
+      speakLines([{ text: `Your turn! Say ${rec.en.toLowerCase()}.`, lang: 'en' }]);
+    };
+    speakLines(
+      [
+        { text: rec.fact, lang: 'en' },
+        { text: 'In Malay,', lang: 'en' },
+        { text: rec.ms, lang: 'ms' },
+        { text: 'In Mandarin,', lang: 'en' },
+        { text: rec.zh, lang: 'zh' },
+      ],
+      () => later(900, showTurn),
+    );
+    later(6500, showTurn);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const again = useCallback(() => {
+    clear();
+    stopSpeaking();
+    stage.set({ screen: 'eyes', screenFind: null });
+    setCaption('Okay! Point Peppa and press Snap again.');
+    playBubbleTap();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  return { snap, keep, again };
 }
 
 /* ------------------------------------------------------------------ */
@@ -272,16 +296,49 @@ function FindDetail({ id, onClose, onFindIt }: { id: FindId; onClose: () => void
 /* Page                                                                 */
 /* ------------------------------------------------------------------ */
 
-function parseHash(): { section: string; find: FindId | null } {
+const PART_INFO: { id: PartId; name: string; does: string; spec: string }[] = [
+  { id: 'screen', name: 'Touch screen', does: "Peppa's face. Big enough for a picture, a word and one thing to tap.", spec: '2.16″ AMOLED, 480×480, touch' },
+  {
+    id: 'shutter',
+    name: 'Orange button',
+    does: "One button to snap, and little thumbs can't miss it. In our demo setup, holding it for 3 seconds sends an SOS.",
+    spec: 'On the camera module',
+  },
+  { id: 'camera', name: 'Camera', does: "Peppa sees. A small 640×480 photo is all the AI needs to name what it's looking at.", spec: 'Camera module, clipped onto the left side' },
+  { id: 'chip', name: 'Chip', does: 'Peppa thinks, and asks for help over Wi-Fi. About 2 to 3 seconds from snap to answer.', spec: 'ESP32-S31, dual-core RISC-V at 320 MHz, Wi-Fi 6, Bluetooth 5.4' },
+  { id: 'memory', name: 'Memory', does: 'Peppa remembers. Room for about 1,500 finds, each with its voice.', spec: '16 MB PSRAM, 16 MB flash, 128 MB storage' },
+  { id: 'audio', name: 'Mic and speaker', does: "Peppa talks, and listens when it's your child's turn to say the word.", spec: 'ES8311 audio chip, microphone, 3 W speaker' },
+  { id: 'battery', name: 'Battery', does: "The prototype's battery is small, so a bigger battery module is next on our list.", spec: 'Prototype battery. Bigger module planned' },
+];
+
+/** What the device shows when a scene arrives. Mid-flow screens stay put in their own scene. */
+const SNAP_FLOW: ScreenMode[] = ['nice', 'thinking', 'name', 'lesson', 'turn'];
+const CAREFUL_FLOW: ScreenMode[] = ['careful', 'sos', 'calling'];
+function screenFor(scene: SceneId, now: ScreenMode): ScreenMode {
+  if (scene === 'snap') return SNAP_FLOW.includes(now) ? now : 'eyes';
+  if (scene === 'careful') return CAREFUL_FLOW.includes(now) ? now : 'eyes';
+  if (scene === 'finds') return 'grid';
+  if (scene === 'quest') return 'quest';
+  if (scene === 'today') return 'menu';
+  return 'eyes';
+}
+
+function parseHash(): { section: string; find: FindId | null; part: PartId | null } {
   const h = decodeURIComponent(window.location.hash.replace(/^#/, ''));
   const m = h.match(/^finds\/(\w+)$/);
-  if (m && findById(m[1])) return { section: 'finds', find: m[1] as FindId };
-  return { section: h, find: null };
+  if (m && findById(m[1])) return { section: 'finds', find: m[1] as FindId, part: null };
+  const p = h.match(/^inside\/(\w+)$/);
+  if (p && (PARTS as readonly string[]).includes(p[1])) return { section: 'inside', find: null, part: p[1] as PartId };
+  return { section: h, find: null, part: null };
 }
 
 export function PeppaSite() {
   const scene = useStage((s) => s.scene);
   const selected = useStage((s) => s.selected);
+  const part = useStage((s) => s.part);
+  const turn = useStage((s) => s.turn);
+  const partInfo = PART_INFO.find((p) => p.id === part)!;
+  const showingBack = Math.cos(turn) < -0.01; // the back faces the visitor
   const found = useFound();
   const [soundOn, setSoundOn] = useState(true);
   const [caption, setCaption] = useState('Pick something, then press Snap.');
@@ -291,7 +348,8 @@ export function PeppaSite() {
   const openedHere = useRef(false);
   const lastCard = useRef<FindId | null>(null);
 
-  const snap = useSnapper(setCaption, () => setHadCareful(true));
+  const { snap, keep, again } = useSnapper(setCaption, () => setHadCareful(true));
+  const screen = useStage((s) => s.screen);
 
   /* which scene is on stage: the section crossing the reading line */
   useEffect(() => {
@@ -307,7 +365,7 @@ export function PeppaSite() {
         if (r.top <= line) current = el.dataset.scene as SceneId;
       });
       if (current !== stage.get().scene) {
-        stage.set({ scene: current, screen: current === 'snap' || current === 'careful' ? stage.get().screen : 'eyes' });
+        stage.set({ scene: current, screen: screenFor(current, stage.get().screen) });
       }
     };
     const onScroll = () => {
@@ -343,12 +401,14 @@ export function PeppaSite() {
   /* addresses: #snap, #finds, #finds/cat … */
   useEffect(() => {
     const first = parseHash();
+    if (first.part) stage.set({ part: first.part });
     if (first.section) {
       requestAnimationFrame(() => document.getElementById(first.section)?.scrollIntoView());
     }
     const onHash = () => {
-      const { find } = parseHash();
+      const { find, part: p } = parseHash();
       setOpenFind(find);
+      if (p) stage.set({ part: p });
     };
     window.addEventListener('hashchange', onHash);
     return () => window.removeEventListener('hashchange', onHash);
@@ -379,6 +439,31 @@ export function PeppaSite() {
     });
   };
 
+  const turnBy = (r: number) => {
+    stage.set({ turn: stage.get().turn + r });
+    playBubbleTap();
+  };
+  const flip = () => turnBy(Math.PI);
+  const stepPart = (d: number) => {
+    const i = PARTS.indexOf(stage.get().part);
+    const next = PARTS[(i + d + PARTS.length) % PARTS.length];
+    stage.set({ part: next });
+    history.replaceState(null, '', `#inside/${next}`);
+    playBubbleTap();
+  };
+
+  const ping = () => {
+    stage.set({ screen: 'calling', phone: 'ping', phoneAt: performance.now() });
+    playBubbleTap();
+    setCarefulCaption(`The grown-up tapped Ping my child. Peppa rings and shows: Mum is calling you!`);
+    speakLines([{ text: 'Mum is calling you!', lang: 'en' }]);
+  };
+  const imSafe = () => {
+    stage.set({ screen: 'eyes', phone: 'safe', phoneAt: performance.now() });
+    playDiscoveryChime();
+    setCarefulCaption(`${SAMPLE_CHILD} tapped I'm Safe. The grown-up's phone shows it.`);
+  };
+
   const toggleSound = () => {
     const next = !soundOn;
     setSoundOn(next);
@@ -396,10 +481,7 @@ export function PeppaSite() {
     }, 6000);
   };
 
-  const storyFinds = found.length ? found : (['bottle', 'hibiscus', 'cat'] as FindId[]);
-  const isSample = found.length === 0;
-  const storyRecs = storyFinds.map((id) => findById(id)!);
-  const listJoin = (xs: string[]) => (xs.length <= 1 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);
+  const questDone = QUEST.filter((id) => found.includes(id)).length;
 
   return (
     <div className={`site scene-${scene}`}>
@@ -417,11 +499,11 @@ export function PeppaSite() {
           <a href="#snap" className="navlink">
             Try it
           </a>
-          <a href="#finds" className="navlink">
-            My finds
+          <a href="#today" className="navlink">
+            Prototype
           </a>
-          <a href="#careful" className="navlink">
-            Safety
+          <a href="#inside" className="navlink">
+            Inside
           </a>
         </nav>
         <button type="button" className="pbtn pbtn-paper pbtn-sm" aria-pressed={soundOn} onClick={toggleSound}>
@@ -443,20 +525,29 @@ export function PeppaSite() {
             Now something answers.
           </h1>
           <p className="lede">
-            Peppa is a soft little camera for ages 3 to 6. Point it at anything. Peppa tells your child what it is in
+            Peppa is a soft little camera for ages 3 to 6. Point it at anything and Peppa tells your child what it is, in
             English, Malay and Mandarin.
           </p>
           <div className="row">
             <LinkBtn href="#snap" tone="orange">
               Take a picture
             </LinkBtn>
-            <LinkBtn href="#meet">Meet Peppa</LinkBtn>
+            <LinkBtn href="#today">See the prototype</LinkBtn>
           </div>
+          <p className="note">This is the plush Peppa we&rsquo;re making. The working prototype is further down.</p>
+        </Scene>
+
+        <Scene id="problem" scene="problem" className="beat">
+          <h2>Every screen in your kid&rsquo;s life wants to be looked at.</h2>
+          <p className="lede">
+            Peppa wants your kid to look up. Its camera faces the world. Its screen shows what they found, then what it&rsquo;s
+            called. Nothing to scroll.
+          </p>
         </Scene>
 
         <div id="meet">
           <Scene scene="camera" className="beat">
-            <p className="kicker">Today we&rsquo;re making three things.</p>
+            <p className="kicker">So we made three things.</p>
             <h2>A camera that knows what it sees.</h2>
           </Scene>
           <Scene scene="teacher" className="beat">
@@ -473,8 +564,8 @@ export function PeppaSite() {
               Not three things. One friend.
             </h2>
             <p className="lede">
-              This is Peppa. Inside is a real ESP-Mosaico board: a touch screen for a face, a camera on its back, and an
-              orange button on top for little thumbs.
+              A screen for a face, a camera that looks wherever your child points, and one big orange button for little
+              thumbs.
             </p>
           </Scene>
         </div>
@@ -503,10 +594,22 @@ export function PeppaSite() {
           <Btn id="snap-btn" tone="orange" size="lg" onClick={() => snap()}>
             Snap
           </Btn>
+          {scene === 'snap' && screen === 'name' && (
+            <div className="row choice" role="group" aria-label="Keep this picture?">
+              <Btn tone="sky" onClick={again}>
+                Take again
+              </Btn>
+              <Btn tone="green" id="keep-btn" onClick={keep}>
+                Keep it
+              </Btn>
+            </div>
+          )}
           <p className="speech" aria-live="polite">
             <span className="speech-who">Peppa</span> {caption}
           </p>
-          <p className="note">On the real device the answer takes about 2 to 3 seconds over a phone hotspot.</p>
+          <p className="note">
+            That&rsquo;s the real prototype on stage. On it, the answer takes about 2 to 3 seconds over a phone hotspot.
+          </p>
         </Scene>
 
         <Scene id="finds" scene="finds" className="play">
@@ -549,8 +652,8 @@ export function PeppaSite() {
         <Scene id="careful" scene="careful" className="play">
           <h2>Some things aren&rsquo;t for snapping.</h2>
           <p className="lede">
-            Point Peppa at a knife and it won&rsquo;t keep the picture. It says <q>let&rsquo;s ask a grown-up</q>, and
-            the grown-up&rsquo;s phone gets the alert with the photo and the place.
+            Point Peppa at a knife and the picture is blocked. It isn&rsquo;t shown or saved. Peppa says{' '}
+            <q>let&rsquo;s ask a grown-up</q>, and the grown-up&rsquo;s phone asks them to check in.
           </p>
           <div className="row">
             <Btn
@@ -562,38 +665,116 @@ export function PeppaSite() {
               Snap the knife
             </Btn>
             <HoldSos onFire={fireSos} />
+            {screen === 'calling' ? (
+              <Btn tone="green" onClick={imSafe}>
+                I&rsquo;m Safe
+              </Btn>
+            ) : (
+              <Btn tone="sky" onClick={ping}>
+                Ping my child
+              </Btn>
+            )}
           </div>
           <p className="speech" aria-live="polite">
             {carefulCaption ||
               (hadCareful
-                ? `Alert sent to the grown-up's phone: ${SAMPLE_CHILD} found a knife at ${SAMPLE_PLACE}.`
-                : 'Holding the orange button for three seconds sends an SOS. No photo needed.')}
+                ? "The grown-up's phone says: Please check in. A picture was blocked. The picture is not shown or saved."
+                : 'In our demo setup, holding the orange button for three seconds sends an SOS. No photo needed.')}
           </p>
-          <p className="note">The child and the place on the phone are a sample.</p>
+          <p className="note">The child, the place and everything on the phone are sample data.</p>
         </Scene>
 
-        <Scene id="adventure" scene="adventure" className="play">
-          <p className="kicker">One more thing.</p>
-          <h2>Today&rsquo;s Adventure.</h2>
-          <p className="lede">At the end of the day, Peppa turns the finds into a little story for the grown-up.</p>
-          <article className="story" aria-label="Today's Adventure">
-            {isSample && <p className="story-tag">Sample day. Snap something above and it shows up here.</p>}
-            <p className="story-head">
-              {SAMPLE_CHILD} went exploring at {SAMPLE_PLACE}.
-            </p>
-            <ul className="story-strip">
-              {storyRecs.map((r) => (
-                <li key={r.id}>
-                  <img src={photoUrl(r.id, 160)} alt={r.en} />
+        <Scene id="quest" scene="quest" className="play">
+          <h2>A new quest every day.</h2>
+          <p className="lede">
+            Today&rsquo;s quest: take 3 pictures. Peppa ticks each one off, and the grown-up&rsquo;s phone shows how
+            it&rsquo;s going.
+          </p>
+          <ul className="quest" aria-label="Today's quest">
+            {QUEST.map((id) => {
+              const rec = findById(id)!;
+              const done = found.includes(id);
+              return (
+                <li key={id} className={done ? 'is-done' : ''}>
+                  <img src={photoUrl(id, 160)} alt="" />
+                  <span className="quest-name">{rec.en}</span>
+                  <span className="quest-state">{done ? 'Done' : 'Find me'}</span>
                 </li>
-              ))}
-            </ul>
-            <p>
-              Peppa saw {listJoin(storyRecs.map((r) => `a ${r.en.toLowerCase()}`))}. {SAMPLE_CHILD} practised{' '}
-              {storyRecs.length * 2} new words: {listJoin(storyRecs.map((r) => `${r.ms} (${r.zh})`))}.
-            </p>
-            {hadCareful && <p>One careful moment: a knife. Peppa asked for a grown-up and sent you the alert.</p>}
-          </article>
+              );
+            })}
+          </ul>
+          <div className="quest-progress">
+            <progress max={3} value={questDone} aria-label="Quest progress" />
+            <span>{questDone} of 3 found</span>
+          </div>
+          {questDone < 3 ? (
+            <LinkBtn href="#snap" tone="green">
+              Go find it
+            </LinkBtn>
+          ) : (
+            <p className="speech">Quest done! Tomorrow: Home items.</p>
+          )}
+        </Scene>
+
+        <Scene id="today" scene="today" className="play">
+          <p className="kicker">Now, the real thing.</p>
+          <h2>This is Peppa today.</h2>
+          <p className="lede">
+            An ESP-Mosaico screen with a camera module clipped to its left side. It isn&rsquo;t soft yet. It works:
+            snapping, naming in three languages, <q>Your turn</q> and My finds all run on it.
+          </p>
+          <div className="row" role="group" aria-label="Turn the prototype">
+            <Btn onClick={() => turnBy(-Math.PI / 4)}>Turn left</Btn>
+            <Btn onClick={() => turnBy(Math.PI / 4)}>Turn right</Btn>
+            <Btn tone="yellow" aria-pressed={showingBack} onClick={flip}>
+              {showingBack ? 'Show the front' : 'Show the back'}
+            </Btn>
+          </div>
+          <p className="speech" aria-live="polite">
+            {showingBack
+              ? 'The back: the camera lens sits behind the orange button, so it looks where your child points.'
+              : 'The front: the orange button on the left, the touch screen on the right.'}
+          </p>
+        </Scene>
+
+        <Scene id="inside" scene="inside" className="play">
+          <h2>Here&rsquo;s what&rsquo;s inside.</h2>
+          <p className="lede">Pick a part to see what it does for your child.</p>
+          <ul className="parts" aria-label="Parts">
+            {PART_INFO.map((p) => (
+              <li key={p.id}>
+                <a
+                  href={`#inside/${p.id}`}
+                  className={`pbtn pbtn-sm ${part === p.id ? 'pbtn-yellow' : 'pbtn-paper'}`}
+                  aria-current={part === p.id ? 'true' : undefined}
+                  data-part={p.id}
+                >
+                  <span className="face">{p.name}</span>
+                </a>
+              </li>
+            ))}
+          </ul>
+          <div className="part-panel" aria-live="polite">
+            <h3>{partInfo.name}</h3>
+            <p className="part-does">{partInfo.does}</p>
+            <p className="part-spec">{partInfo.spec}</p>
+          </div>
+          <div className="row">
+            <Btn onClick={() => stepPart(-1)}>Previous part</Btn>
+            <Btn tone="blue" onClick={() => stepPart(1)}>
+              Next part
+            </Btn>
+          </div>
+          <p className="note">The parts are the board&rsquo;s real parts. Where they sit inside is drawn to explain, not to scale.</p>
+        </Scene>
+
+        <Scene id="dream" scene="dream" className="beat">
+          <p className="kicker">One more thing.</p>
+          <h2>Same brain. Now it&rsquo;s huggable.</h2>
+          <p className="lede">
+            This is the Peppa we&rsquo;re making: the same board, sewn into a soft body made for small hands.
+          </p>
+          <p className="note">Concept design. The prototype above is what works today.</p>
         </Scene>
 
         <Scene id="close" scene="close" className="hero closing">
